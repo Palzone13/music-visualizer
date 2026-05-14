@@ -1,0 +1,570 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  #root { padding: 1.5rem 0; font-family: var(--font-sans); }
+  #landing { display: flex; flex-direction: column; gap: 16px; }
+  .pick-card {
+    border: 1.5px dashed var(--color-border-secondary);
+    border-radius: var(--border-radius-lg);
+    padding: 2rem; text-align: center; cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+    background: var(--color-background-secondary);
+  }
+  .pick-card:hover { border-color: var(--color-border-primary); background: var(--color-background-primary); }
+  .pick-card.drag-over { border-color: #f00; background: var(--color-background-primary); }
+  .pick-card i { font-size: 32px; color: var(--color-text-secondary); display: block; margin-bottom: 10px; }
+  .pick-card strong { color: var(--color-text-primary); font-size: 15px; display: block; margin-bottom: 5px; }
+  .pick-card p { color: var(--color-text-secondary); font-size: 13px; }
+  #file-input, #vid-file-input, #img-input { display: none; }
+  #visualizer-section { display: none; }
+  #track-info { display: flex; align-items: center; gap: 16px; margin-bottom: 1.25rem; }
+  #track-icon { font-size: 20px; color: var(--color-text-secondary); }
+  #track-name { font-size: 15px; font-weight: 500; color: var(--color-text-primary); flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #track-time { font-size: 13px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+  #canvas-wrap { border-radius: var(--border-radius-lg); overflow: hidden; background: #000; margin-bottom: 1.25rem; position: relative; }
+  canvas#vis { display: block; width: 100%; }
+  #rec-indicator {
+    display: none; position: absolute; top: 10px; right: 12px;
+    font-size: 11px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(220,30,30,0.85); color: #fff;
+    pointer-events: none; align-items: center; gap: 6px;
+  }
+  #rec-indicator.visible { display: flex; }
+  #rec-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: blink 1s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  #vid-badge {
+    display: none; position: absolute; top: 10px; left: 12px;
+    font-size: 11px; padding: 3px 10px; border-radius: 999px;
+    background: rgba(0,0,0,0.6); color: rgba(255,255,255,0.7); pointer-events: none;
+  }
+  #vid-badge.visible { display: block; }
+  #controls { display: flex; align-items: center; gap: 12px; margin-bottom: 1.25rem; }
+  #play-btn {
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 0.5px solid var(--color-border-secondary);
+    background: var(--color-background-primary);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: background 0.15s;
+  }
+  #play-btn:hover { background: var(--color-background-secondary); }
+  #play-btn i { font-size: 20px; color: var(--color-text-primary); }
+  #seek { flex: 1; }
+  #vol-label { font-size: 12px; color: var(--color-text-secondary); flex-shrink: 0; }
+  #vol { width: 80px; flex-shrink: 0; }
+  #bottom-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .mode-btn {
+    font-size: 12px; padding: 5px 12px; border-radius: 999px;
+    border: 0.5px solid var(--color-border-secondary);
+    background: var(--color-background-secondary);
+    color: var(--color-text-secondary); cursor: pointer; transition: all 0.15s;
+  }
+  .mode-btn.active { background: linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00); color: #fff; border-color: transparent; font-weight: 500; }
+  .mode-btn:hover:not(.active) { background: var(--color-background-primary); color: var(--color-text-primary); }
+  .tool-btn {
+    font-size: 12px; padding: 5px 12px; border-radius: 999px;
+    border: 0.5px solid var(--color-border-secondary);
+    background: transparent; color: var(--color-text-secondary);
+    cursor: pointer; transition: all 0.15s; white-space: nowrap;
+  }
+  .tool-btn:hover { color: var(--color-text-primary); }
+  #rec-btn { border-color: rgba(220,60,60,0.5); color: #e05050; }
+  #rec-btn:hover { color: #ff4444; border-color: #ff4444; }
+  #rec-btn.recording { background: rgba(220,30,30,0.15); color: #ff4444; border-color: #ff4444; }
+  #right-tools { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  #circle-img-row { display: none; align-items: center; gap: 8px; }
+  #circle-img-row.visible { display: flex; }
+  #img-thumb { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.2); }
+  #dl-bar {
+    display: none; align-items: center; gap: 10px;
+    background: var(--color-background-secondary);
+    border: 0.5px solid var(--color-border-secondary);
+    border-radius: var(--border-radius-md);
+    padding: 10px 14px; margin-bottom: 1.25rem;
+  }
+  #dl-bar.visible { display: flex; }
+  #dl-bar i { font-size: 18px; color: var(--color-text-secondary); }
+  #dl-bar span { font-size: 13px; color: var(--color-text-secondary); flex: 1; }
+  #dl-link {
+    font-size: 12px; padding: 5px 14px; border-radius: 999px;
+    border: 0.5px solid var(--color-border-secondary);
+    background: var(--color-background-primary);
+    color: var(--color-text-primary); text-decoration: none; cursor: pointer;
+    transition: background 0.15s;
+  }
+  #dl-link:hover { background: var(--color-background-secondary); }
+  #dl-close { background: none; border: none; cursor: pointer; color: var(--color-text-secondary); padding: 2px 4px; font-size: 14px; }
+</style>
+
+<div id="root">
+  <h2 class="sr-only">Rainbow audio/video visualizer with recording</h2>
+
+  <div id="landing">
+    <div class="pick-card" id="audio-drop" onclick="document.getElementById('file-input').click()">
+      <i class="ti ti-music" aria-hidden="true"></i>
+      <strong>Audio file</strong>
+      <p>MP3, WAV, OGG, FLAC, M4A — visualizer on black background</p>
+      <input type="file" id="file-input" accept="audio/*">
+    </div>
+    <div class="pick-card" id="video-drop" onclick="document.getElementById('vid-file-input').click()">
+      <i class="ti ti-video" aria-hidden="true"></i>
+      <strong>Video file</strong>
+      <p>MP4, WebM — rainbow visualizer overlaid on your video</p>
+      <input type="file" id="vid-file-input" accept="video/*">
+    </div>
+  </div>
+
+  <div id="visualizer-section">
+    <div id="track-info">
+      <i id="track-icon" class="ti ti-music" aria-hidden="true"></i>
+      <span id="track-name">—</span>
+      <span id="track-time">0:00 / 0:00</span>
+    </div>
+
+    <div id="canvas-wrap">
+      <canvas id="vis" height="280"></canvas>
+      <span id="vid-badge">VIDEO</span>
+      <div id="rec-indicator"><div id="rec-dot"></div> REC</div>
+    </div>
+
+    <div id="dl-bar">
+      <i class="ti ti-circle-check" aria-hidden="true"></i>
+      <span id="dl-label">Recording ready</span>
+      <a id="dl-link" download="visualizer.webm">Download</a>
+      <button id="dl-close"><i class="ti ti-x" aria-hidden="true"></i></button>
+    </div>
+
+    <div id="controls">
+      <button id="play-btn" aria-label="Play"><i class="ti ti-player-play" id="play-icon"></i></button>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1">
+      <span id="vol-label">Vol</span>
+      <input type="range" id="vol" min="0" max="1" step="0.01" value="0.8">
+    </div>
+
+    <div id="bottom-row">
+      <button class="mode-btn active" data-mode="bars">Bars</button>
+      <button class="mode-btn" data-mode="mirror">Mirror</button>
+      <button class="mode-btn" data-mode="wave">Waveform</button>
+      <button class="mode-btn" data-mode="circle">Circle</button>
+      <button class="mode-btn" data-mode="spectrogram">Spectrogram</button>
+
+      <div id="circle-img-row">
+        <img id="img-thumb" src="" alt="circle center image">
+        <button class="tool-btn" id="img-clear-btn" style="padding:4px 8px"><i class="ti ti-x" style="font-size:12px;vertical-align:-1px" aria-hidden="true"></i></button>
+      </div>
+      <button class="tool-btn" id="img-upload-btn" style="display:none">
+        <i class="ti ti-photo" aria-hidden="true" style="font-size:13px;vertical-align:-1px;margin-right:4px"></i>Circle image
+      </button>
+      <input type="file" id="img-input" accept="image/*">
+
+      <div id="right-tools">
+        <button class="tool-btn" id="rec-btn">
+          <i class="ti ti-record-mail" aria-hidden="true" style="font-size:13px;vertical-align:-1px;margin-right:4px"></i>
+          <span id="rec-label">Record</span>
+        </button>
+        <button class="tool-btn" id="new-file-btn">
+          <i class="ti ti-upload" aria-hidden="true" style="font-size:13px;vertical-align:-1px;margin-right:4px"></i>New file
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const landing = document.getElementById('landing');
+const visSection = document.getElementById('visualizer-section');
+const canvas = document.getElementById('vis');
+const ctx = canvas.getContext('2d');
+const playBtn = document.getElementById('play-btn');
+const playIcon = document.getElementById('play-icon');
+const seekSlider = document.getElementById('seek');
+const volSlider = document.getElementById('vol');
+const trackName = document.getElementById('track-name');
+const trackIcon = document.getElementById('track-icon');
+const trackTime = document.getElementById('track-time');
+const modeBtns = document.querySelectorAll('.mode-btn');
+const imgUploadBtn = document.getElementById('img-upload-btn');
+const imgInput = document.getElementById('img-input');
+const imgThumb = document.getElementById('img-thumb');
+const imgClearBtn = document.getElementById('img-clear-btn');
+const circleImgRow = document.getElementById('circle-img-row');
+const vidBadge = document.getElementById('vid-badge');
+const recBtn = document.getElementById('rec-btn');
+const recLabel = document.getElementById('rec-label');
+const recIndicator = document.getElementById('rec-indicator');
+const dlBar = document.getElementById('dl-bar');
+const dlLink = document.getElementById('dl-link');
+const dlLabel = document.getElementById('dl-label');
+const dlClose = document.getElementById('dl-close');
+
+let audioCtx, analyser, source, gainNode, audioBuffer;
+let startTime = 0, pauseOffset = 0, isPlaying = false;
+let mode = 'bars', rafId, hueShift = 0;
+let spectroCanvas, spectroCtx, spectroOffset = 0;
+let centerImage = null, centerImgRotation = 0;
+let videoEl = null, isVideoMode = false;
+let mediaRecorder = null, recChunks = [], isRecording = false;
+const FFT = 2048;
+
+function fmt(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return m + ':' + String(sec).padStart(2, '0');
+}
+function rainbowHSL(t, alpha) {
+  const h = ((t * 360 + hueShift) % 360 + 360) % 360;
+  return alpha != null ? `hsla(${h},100%,55%,${alpha})` : `hsl(${h},100%,55%)`;
+}
+
+function initSpectro() {
+  spectroOffset = 0;
+  spectroCanvas = document.createElement('canvas');
+  spectroCanvas.width = 2000; spectroCanvas.height = 128;
+  spectroCtx = spectroCanvas.getContext('2d');
+  spectroCtx.fillStyle = '#000'; spectroCtx.fillRect(0, 0, 2000, 128);
+}
+
+// ── AUDIO MODE ──────────────────────────────────────────────
+function loadAudio(file) {
+  isVideoMode = false;
+  trackName.textContent = file.name.replace(/\.[^.]+$/, '');
+  trackIcon.className = 'ti ti-music';
+  vidBadge.classList.remove('visible');
+  const reader = new FileReader();
+  reader.onload = e => {
+    if (audioCtx) audioCtx.close();
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioCtx.decodeAudioData(e.target.result.slice(0), buf => {
+      audioBuffer = buf;
+      analyser = audioCtx.createAnalyser(); analyser.fftSize = FFT;
+      gainNode = audioCtx.createGain(); gainNode.gain.value = parseFloat(volSlider.value);
+      gainNode.connect(audioCtx.destination); analyser.connect(gainNode);
+      initSpectro(); showVisualizer(); pauseOffset = 0; playAudioFrom(0); draw();
+    }, () => alert('Could not decode audio.'));
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function playAudioFrom(offset) {
+  if (source) try { source.stop(); } catch(e){}
+  source = audioCtx.createBufferSource();
+  source.buffer = audioBuffer; source.connect(analyser);
+  source.start(0, offset);
+  startTime = audioCtx.currentTime - offset;
+  isPlaying = true; playIcon.className = 'ti ti-player-pause';
+  source.onended = () => {
+    if (isPlaying) {
+      isPlaying = false; pauseOffset = 0; seekSlider.value = 0;
+      playIcon.className = 'ti ti-player-play';
+      if (isRecording) stopRecording();
+    }
+  };
+}
+
+// ── VIDEO MODE ───────────────────────────────────────────────
+function loadVideo(file) {
+  isVideoMode = true;
+  trackName.textContent = file.name.replace(/\.[^.]+$/, '');
+  trackIcon.className = 'ti ti-video';
+  vidBadge.classList.add('visible');
+  const url = URL.createObjectURL(file);
+  if (videoEl) { videoEl.pause(); videoEl.src = ''; }
+  videoEl = document.createElement('video');
+  videoEl.src = url; videoEl.playsInline = true; videoEl.crossOrigin = 'anonymous';
+  videoEl.onloadedmetadata = () => {
+    if (audioCtx) audioCtx.close();
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const mediaSrc = audioCtx.createMediaElementSource(videoEl);
+    analyser = audioCtx.createAnalyser(); analyser.fftSize = FFT;
+    gainNode = audioCtx.createGain(); gainNode.gain.value = parseFloat(volSlider.value);
+    mediaSrc.connect(analyser); analyser.connect(gainNode); gainNode.connect(audioCtx.destination);
+    audioBuffer = null; initSpectro(); showVisualizer(); pauseOffset = 0; playVideoFrom(0); draw();
+  };
+}
+
+function playVideoFrom(offset) {
+  videoEl.currentTime = offset; videoEl.play();
+  startTime = audioCtx.currentTime - offset;
+  isPlaying = true; playIcon.className = 'ti ti-player-pause';
+  videoEl.onended = () => {
+    isPlaying = false; pauseOffset = 0; seekSlider.value = 0;
+    playIcon.className = 'ti ti-player-play';
+    if (isRecording) stopRecording();
+  };
+}
+
+function getDuration() {
+  if (isVideoMode && videoEl) return videoEl.duration || 0;
+  return audioBuffer ? audioBuffer.duration : 0;
+}
+function getCurrentTime() {
+  if (!audioCtx) return 0;
+  if (isVideoMode && videoEl) return videoEl.currentTime;
+  return isPlaying ? audioCtx.currentTime - startTime : pauseOffset;
+}
+function showVisualizer() {
+  landing.style.display = 'none'; visSection.style.display = 'block'; resizeCanvas();
+}
+
+// ── RECORDING ────────────────────────────────────────────────
+function startRecording() {
+  recChunks = [];
+  dlBar.classList.remove('visible');
+
+  // capture canvas stream + audio
+  const canvasStream = canvas.captureStream(30);
+  let combined;
+  try {
+    const audioDestination = audioCtx.createMediaStreamDestination();
+    gainNode.connect(audioDestination);
+    const audioTracks = audioDestination.stream.getAudioTracks();
+    combined = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
+  } catch(e) {
+    combined = canvasStream;
+  }
+
+  // pick best supported format
+  const types = ['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'];
+  const mimeType = types.find(t => MediaRecorder.isTypeSupported(t)) || '';
+  const opts = mimeType ? { mimeType } : {};
+
+  try {
+    mediaRecorder = new MediaRecorder(combined, opts);
+  } catch(e) {
+    mediaRecorder = new MediaRecorder(combined);
+  }
+
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+  mediaRecorder.onstop = finalizeRecording;
+  mediaRecorder.start(100);
+  isRecording = true;
+  recBtn.classList.add('recording');
+  recLabel.textContent = 'Stop';
+  recBtn.querySelector('i').className = 'ti ti-square';
+  recIndicator.classList.add('visible');
+}
+
+function stopRecording() {
+  if (!mediaRecorder || mediaRecorder.state === 'inactive') return;
+  mediaRecorder.stop();
+  isRecording = false;
+  recBtn.classList.remove('recording');
+  recLabel.textContent = 'Record';
+  recBtn.querySelector('i').className = 'ti ti-record-mail';
+  recIndicator.classList.remove('visible');
+}
+
+function finalizeRecording() {
+  const mimeType = mediaRecorder.mimeType || 'video/webm';
+  const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+  const blob = new Blob(recChunks, { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const sizeMB = (blob.size / 1024 / 1024).toFixed(1);
+  dlLink.href = url;
+  dlLink.download = `visualizer.${ext}`;
+  dlLabel.textContent = `Recording ready — ${sizeMB} MB (.${ext})`;
+  dlBar.classList.add('visible');
+}
+
+recBtn.addEventListener('click', () => {
+  if (!isPlaying && !isRecording) {
+    // auto-play then record
+    if (isVideoMode) playVideoFrom(pauseOffset);
+    else playAudioFrom(pauseOffset);
+    setTimeout(startRecording, 80);
+  } else if (isRecording) {
+    stopRecording();
+  } else {
+    startRecording();
+  }
+});
+
+dlClose.addEventListener('click', () => dlBar.classList.remove('visible'));
+
+// ── CONTROLS ─────────────────────────────────────────────────
+playBtn.addEventListener('click', () => {
+  if (!audioCtx) return;
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+  if (isPlaying) {
+    pauseOffset = getCurrentTime();
+    if (isVideoMode) videoEl.pause(); else { try { source.stop(); } catch(e){} }
+    isPlaying = false; playIcon.className = 'ti ti-player-play';
+    if (isRecording) stopRecording();
+  } else {
+    if (isVideoMode) playVideoFrom(pauseOffset); else playAudioFrom(pauseOffset);
+  }
+});
+
+seekSlider.addEventListener('input', () => {
+  const t = (seekSlider.value / 1000) * getDuration();
+  pauseOffset = t;
+  if (isVideoMode && videoEl) { videoEl.currentTime = t; if (!isPlaying) return; videoEl.play(); }
+  else if (!isVideoMode && isPlaying) playAudioFrom(t);
+});
+
+volSlider.addEventListener('input', () => { if (gainNode) gainNode.gain.value = parseFloat(volSlider.value); });
+
+modeBtns.forEach(b => {
+  b.addEventListener('click', () => {
+    if (!b.dataset.mode) return;
+    modeBtns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active'); mode = b.dataset.mode;
+    if (mode === 'spectrogram') spectroOffset = 0;
+    const isCircle = mode === 'circle';
+    imgUploadBtn.style.display = isCircle ? '' : 'none';
+    if (!isCircle) circleImgRow.classList.remove('visible');
+    else if (centerImage) circleImgRow.classList.add('visible');
+  });
+});
+
+imgUploadBtn.addEventListener('click', () => imgInput.click());
+imgInput.addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => { centerImage = img; imgThumb.src = url; circleImgRow.classList.add('visible'); };
+  img.src = url; e.target.value = '';
+});
+imgClearBtn.addEventListener('click', () => { centerImage = null; circleImgRow.classList.remove('visible'); });
+
+document.getElementById('new-file-btn').addEventListener('click', () => {
+  if (isRecording) stopRecording();
+  if (source) try { source.stop(); } catch(e){}
+  if (videoEl) { videoEl.pause(); videoEl.src = ''; videoEl = null; }
+  isPlaying = false; isVideoMode = false;
+  dlBar.classList.remove('visible');
+  visSection.style.display = 'none'; landing.style.display = '';
+  cancelAnimationFrame(rafId);
+});
+
+const audioDrop = document.getElementById('audio-drop');
+const videoDrop = document.getElementById('video-drop');
+document.getElementById('file-input').addEventListener('change', e => { if (e.target.files[0]) loadAudio(e.target.files[0]); });
+document.getElementById('vid-file-input').addEventListener('change', e => { if (e.target.files[0]) loadVideo(e.target.files[0]); });
+[audioDrop, videoDrop].forEach(el => {
+  el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drag-over'); });
+  el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+  el.addEventListener('drop', e => {
+    e.preventDefault(); el.classList.remove('drag-over');
+    const f = e.dataTransfer.files[0]; if (!f) return;
+    if (el === audioDrop) loadAudio(f); else loadVideo(f);
+  });
+});
+
+function resizeCanvas() { canvas.width = canvas.parentElement.clientWidth; canvas.height = 280; }
+window.addEventListener('resize', resizeCanvas);
+
+function drawCircleCenter(cx, cy, radius, avgEnergy) {
+  const pulse = 1 + avgEnergy * 0.12, r = radius * pulse;
+  if (centerImage) {
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(centerImgRotation);
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(centerImage, -r, -r, r * 2, r * 2); ctx.restore();
+  } else {
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const ig = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+    ig.addColorStop(0, rainbowHSL(0.5, 0.6)); ig.addColorStop(1, rainbowHSL(0, 0.15));
+    ctx.fillStyle = ig; ctx.fill(); ctx.restore();
+  }
+  ctx.save(); ctx.translate(cx, cy);
+  for (let a = 0; a < 360; a += 3) {
+    ctx.strokeStyle = `hsl(${(a + hueShift) % 360},100%,60%)`;
+    ctx.lineWidth = 3; ctx.beginPath();
+    const ang = (a * Math.PI) / 180;
+    ctx.arc(0, 0, r + 2, ang, ang + (5 * Math.PI) / 180); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function draw() {
+  rafId = requestAnimationFrame(draw);
+  if (!analyser) return;
+  hueShift = (hueShift + 0.6) % 360;
+  const W = canvas.width, H = canvas.height;
+  const bufLen = analyser.frequencyBinCount;
+  const freqData = new Uint8Array(bufLen);
+  const timeData = new Uint8Array(bufLen);
+  analyser.getByteFrequencyData(freqData);
+  analyser.getByteTimeDomainData(timeData);
+
+  const dur = getDuration(), cur = Math.min(Math.max(getCurrentTime(), 0), dur || 0);
+  trackTime.textContent = fmt(cur) + ' / ' + fmt(dur);
+  if (isPlaying && dur) seekSlider.value = Math.round((cur / dur) * 1000);
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+
+  if (isVideoMode && videoEl && videoEl.readyState >= 2) {
+    const vw = videoEl.videoWidth, vh = videoEl.videoHeight;
+    const scale = Math.max(W / vw, H / vh);
+    const dw = vw * scale, dh = vh * scale;
+    ctx.drawImage(videoEl, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fillRect(0, 0, W, H);
+  }
+
+  if (mode === 'bars') {
+    const bars = 90, step = Math.floor(bufLen / bars), bw = W / bars;
+    for (let i = 0; i < bars; i++) {
+      let sum = 0; for (let j = 0; j < step; j++) sum += freqData[i * step + j];
+      const v = (sum / step) / 255, bh = v * H * 0.95, x = i * bw, t = i / bars;
+      const grad = ctx.createLinearGradient(x, H - bh, x, H);
+      grad.addColorStop(0, rainbowHSL(t)); grad.addColorStop(1, rainbowHSL(t, 0.3));
+      ctx.fillStyle = grad; ctx.fillRect(x + 1, H - bh, bw - 2, bh);
+      ctx.fillStyle = rainbowHSL(t, 0.9); ctx.fillRect(x + 1, H - bh - 2, bw - 2, 2);
+    }
+  } else if (mode === 'mirror') {
+    const bars = 72, step = Math.floor(bufLen / bars), bw = W / bars, mid = H / 2;
+    ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(0, mid - 1, W, 2);
+    for (let i = 0; i < bars; i++) {
+      let sum = 0; for (let j = 0; j < step; j++) sum += freqData[i * step + j];
+      const v = (sum / step) / 255, bh = v * mid * 0.95, x = i * bw, t = i / bars;
+      const grad = ctx.createLinearGradient(x, mid - bh, x, mid + bh);
+      grad.addColorStop(0, rainbowHSL(t, 0.3)); grad.addColorStop(0.5, rainbowHSL(t)); grad.addColorStop(1, rainbowHSL(t, 0.3));
+      ctx.fillStyle = grad; ctx.fillRect(x + 1, mid - bh, bw - 2, bh * 2);
+    }
+  } else if (mode === 'wave') {
+    const slice = W / bufLen;
+    ctx.beginPath(); ctx.moveTo(0, H / 2);
+    for (let i = 0; i < bufLen; i++) { const v = timeData[i] / 128 - 1; ctx.lineTo(i * slice, H / 2 + v * H * 0.45); }
+    ctx.lineTo(W, H / 2); ctx.closePath();
+    const wg = ctx.createLinearGradient(0, 0, W, 0);
+    for (let s = 0; s <= 6; s++) wg.addColorStop(s / 6, rainbowHSL(s / 6, 0.35));
+    ctx.fillStyle = wg; ctx.fill();
+    const sg = ctx.createLinearGradient(0, 0, W, 0);
+    for (let s = 0; s <= 6; s++) sg.addColorStop(s / 6, rainbowHSL(s / 6));
+    ctx.strokeStyle = sg; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i < bufLen; i++) { const v = timeData[i] / 128 - 1; const y = H / 2 + v * H * 0.45; i === 0 ? ctx.moveTo(0, y) : ctx.lineTo(i * slice, y); }
+    ctx.stroke();
+  } else if (mode === 'circle') {
+    const cx = W / 2, cy = H / 2, radius = Math.min(W, H) * 0.28;
+    const bars = 180, step = Math.floor(bufLen / bars);
+    let totalE = 0;
+    for (let i = 0; i < bars; i++) { let s = 0; for (let j = 0; j < step; j++) s += freqData[i * step + j]; totalE += (s / step) / 255; }
+    const avgE = totalE / bars;
+    if (isPlaying && centerImage) centerImgRotation += 0.003 + avgE * 0.01;
+    drawCircleCenter(cx, cy, radius * 0.72, avgE);
+    ctx.beginPath(); ctx.arc(cx, cy, radius - 1, 0, Math.PI * 2);
+    ctx.strokeStyle = rainbowHSL(0, 0.12); ctx.lineWidth = 1; ctx.stroke();
+    for (let i = 0; i < bars; i++) {
+      let sum = 0; for (let j = 0; j < step; j++) sum += freqData[i * step + j];
+      const v = (sum / step) / 255, angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+      ctx.strokeStyle = rainbowHSL(i / bars); ctx.lineWidth = 2.5; ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * radius, cy + Math.sin(angle) * radius);
+      ctx.lineTo(cx + Math.cos(angle) * (radius + v * radius * 0.85), cy + Math.sin(angle) * (radius + v * radius * 0.85));
+      ctx.stroke();
+    }
+  } else if (mode === 'spectrogram') {
+    const bins = 128, step = Math.floor(bufLen / bins);
+    for (let i = 0; i < bins; i++) {
+      let s = 0; for (let j = 0; j < step; j++) s += freqData[i * step + j];
+      const v = s / step / 255, h = (((1 - i / bins) * 300 + hueShift) % 360 + 360) % 360;
+      spectroCtx.fillStyle = `hsl(${h},100%,${Math.round(v * 60)}%)`;
+      spectroCtx.fillRect(spectroOffset % 2000, (127 - i) * (spectroCanvas.height / bins), 2, Math.ceil(spectroCanvas.height / bins) + 1);
+    }
+    spectroOffset += 2;
+    const sx = spectroOffset % 2000;
+    if (sx < W) { ctx.drawImage(spectroCanvas, 2000 - W + sx, 0, W - sx, spectroCanvas.height, 0, 0, W - sx, H); ctx.drawImage(spectroCanvas, 0, 0, sx, spectroCanvas.height, W - sx, 0, sx, H); }
+    else ctx.drawImage(spectroCanvas, sx - W, 0, W, spectroCanvas.height, 0, 0, W, H);
+    spectroCtx.fillStyle = '#000'; spectroCtx.fillRect(spectroOffset % 2000, 0, 3, spectroCanvas.height);
+    ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.fillRect(0, 0, 3, H);
+  }
+}
+</script>
